@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { runExercise } from "./runner";
+
+export const maxDuration = 45;
 export const runtime = "nodejs";
 
 const MAX_CODE_LENGTH = 20_000;
@@ -105,6 +108,17 @@ export async function POST(request: Request) {
   }
 
   const isCsharp = language === "csharp";
+  if (process.env.VERCEL) {
+    const snapshot = process.env.DEVFORGE_RUNNER_SNAPSHOT;
+    if (snapshot) {
+      try {
+        return NextResponse.json(await runExercise(snapshot, payload.code, isCsharp));
+      } catch (error) {
+        console.error("Sandbox execution failed", error instanceof Error ? error.name : "unknown");
+      }
+    }
+    return NextResponse.json({ success: false, error: "Runner unavailable." }, { status: 503 });
+  }
   const pistonBaseUrl = (process.env.PISTON_URL ?? "http://127.0.0.1:2000").replace(/\/$/, "");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), isCsharp ? 30_000 : 10_000);

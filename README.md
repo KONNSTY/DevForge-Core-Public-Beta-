@@ -72,3 +72,9 @@ The production container joins the external Docker network `polymath_intern` and
 ## Lehrplan und Quellen
 
 Die Lernbibliothek umfasst 110 frei zugängliche Lektionen in 16 Lernpfaden. Der CS50-Katalog enthält 11 aktive Kurse und zwei klar gekennzeichnete Archivkurse; alle 112 Vorlesungswochen verweisen auf passende Lernlektionen. Inhalte bereiten auf die Themen der HarvardX-Programme vor, ersetzen aber nicht deren offizielle Aufgaben und Bewertungen. Die Themenzuordnung, geprüften öffentlichen Quellen und Grenzen der Code-Laufzeiten stehen in [`docs/curriculum-coverage.md`](docs/curriculum-coverage.md). C, SQL, Scratch, R und Lua/React Native werden hier nicht nativ ausgeführt; betroffene Lektionen erklären die verfügbare Übungsalternative.
+
+### DevForge on Vercel
+
+Deploy the Next.js project in `frontend`. Production uses a fresh, network-denied Vercel Sandbox per Python or C# run. Set the server-only production variable `DEVFORGE_RUNNER_SNAPSHOT` to a valid Frankfurt sandbox snapshot with Python 3 at /usr/bin/python3 and a restored .NET 10 console project at /vercel/lab using /vercel/dotnet/dotnet. Use a clean image without credentials. Replace the snapshot before expiry and redeploy. Local Docker still uses Piston.
+
+Learning progress stays in browser storage. Never include SQLite files, backups or environment files in the deployment. Only the DevForge subdomain belongs to this project.
