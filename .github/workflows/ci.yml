@@ -1,12 +1,13 @@
 name: Release checks
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,7 +19,7 @@ jobs:
       - run: BACKEND_DLL=/tmp/devforge-api/backend.dll python3 tests/api_smoke.py
       - run: dotnet list backend/backend.csproj package --vulnerable --include-transitive
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -52,7 +53,7 @@ jobs:
 
   piston:
     # Dedicated, disposable GitHub runner. Never execute untrusted code on production hosts.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
