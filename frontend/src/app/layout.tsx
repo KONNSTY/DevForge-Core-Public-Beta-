@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { RecruiterModeProvider } from "@/components/recruiter-mode-context";
@@ -8,22 +7,12 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { AppHeader } from "@/components/app-header";
 import { AppFooter } from "@/components/app-footer";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "Konstantin Regler — AI & Full-stack Engineer",
-  description: "Portfolio von Konstantin Regler: Full-stack Engineering, AI, Produktentwicklung und DevForge Core.",
+  title: "DevForge Core — Learn programming and web development",
+  description: "Free programming courses, interactive code exercises and learning paths for aspiring developers.",
   openGraph: {
-    title: "Konstantin Regler — AI & Full-stack Engineer",
-    description: "Software Engineering, angewandte AI und sorgfältige Produktentwicklung.",
+    title: "DevForge Core — Learn programming and web development",
+    description: "Learn Python, C#, SQL and web development through practical exercises.",
     type: "website",
   },
 };
@@ -34,7 +23,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="de" data-scroll-behavior="smooth" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="de" data-scroll-behavior="smooth" suppressHydrationWarning className="h-full antialiased">
       <body className="min-h-screen flex flex-col bg-background text-foreground font-sans">
         <ThemeProvider
           attribute="class"

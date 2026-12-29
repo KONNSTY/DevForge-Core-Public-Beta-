@@ -19,7 +19,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>("de");
 
   useEffect(() => {
-    const saved = localStorage.getItem("devforge_preferred_locale") as SupportedLocale;
+    let saved: SupportedLocale | null = null;
+    try { saved = localStorage.getItem("devforge_preferred_locale") as SupportedLocale | null; } catch { /* Storage may be disabled. */ }
     if (saved && SUPPORTED_LOCALES.some(l => l.code === saved)) {
       // Read persisted preferences after hydration to avoid a server/client locale mismatch.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -29,8 +30,10 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const setLocale = (newLocale: SupportedLocale) => {
     setLocaleState(newLocale);
-    localStorage.setItem("devforge_preferred_locale", newLocale);
+    try { localStorage.setItem("devforge_preferred_locale", newLocale); } catch { /* In-memory preference still works. */ }
   };
+
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
 
   const t = (key: string): string => {
     return UI_TRANSLATIONS[locale]?.[key] || UI_TRANSLATIONS.en?.[key] || key;

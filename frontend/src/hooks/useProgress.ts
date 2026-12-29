@@ -1,129 +1,87 @@
-import { useState, useEffect, useCallback } from 'react';
+"use client";
 
-export type ProgressData = {
-  [trackId: string]: {
-    completedLessons: string[];
-    xp: number;
-    lastAccessed: number;
-  };
-};
+import { useSyncExternalStore } from "react";
+import { lessons } from "@/lib/curriculum";
 
-const STORAGE_KEY = 'weblearn-progress';
-const CHANNEL_NAME = 'weblearn-progress-sync';
+export type ProgressData = Record<string, { completedLessons: string[]; xp: number; lastAccessed: number; activityDays?: string[] }>;
+const KEY = "weblearn-progress";
+const EMPTY: ProgressData = {};
+let current = EMPTY;
+let hydrated = false;
+const subscribers = new Set<() => void>();
 
-function normalizeProgress(value: unknown): ProgressData {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([trackId, track]) => {
-      if (!track || typeof track !== 'object' || Array.isArray(track)) return [];
-
-      const record = track as Record<string, unknown>;
-      return [[trackId, {
-        completedLessons: Array.isArray(record.completedLessons)
-          ? record.completedLessons.filter((id): id is string => typeof id === 'string')
-          : [],
-        xp: typeof record.xp === 'number' && Number.isFinite(record.xp) && record.xp > 0 ? record.xp : 0,
-        lastAccessed: typeof record.lastAccessed === 'number' && Number.isFinite(record.lastAccessed)
-          ? record.lastAccessed
-          : 0,
-      }]];
-    }),
-  );
+export function normalizeProgress(value: unknown): ProgressData {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: ProgressData = {};
+  for (const [trackId, entry] of Object.entries(value)) {
+    const trackLessons = lessons.filter(lesson => lesson.track_id === trackId);
+    if (!trackLessons.length || !entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const completed = trackLessons.filter(lesson => Array.isArray(record.completedLessons) && record.completedLessons.includes(lesson.lesson_id));
+    result[trackId] = {
+      completedLessons: completed.map(lesson => lesson.lesson_id),
+      xp: completed.reduce((sum, lesson) => sum + lesson.xp, 0),
+      activityDays: Array.isArray(record.activityDays) ? [...new Set(record.activityDays.filter((day): day is string => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)))].slice(-366) : [],
+      lastAccessed: typeof record.lastAccessed === "number" && Number.isFinite(record.lastAccessed) ? Math.max(0, Math.min(Date.now(), record.lastAccessed)) : 0,
+    };
+  }
+  return result;
 }
 
-function persistProgress(data: ProgressData) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // The in-memory progress still works when browser storage is unavailable.
+function publish(value: unknown, persist = true) {
+  current = normalizeProgress(value);
+  if (persist) {
+    try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* In-memory fallback. */ }
   }
+  subscribers.forEach(listener => listener());
+}
+
+function hydrate() {
+  if (hydrated || typeof window === "undefined") return;
+  hydrated = true;
+  try { current = normalizeProgress(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { current = EMPTY; }
+  window.addEventListener("storage", event => {
+    if (event.key !== KEY && event.key !== null) return;
+    try { publish(JSON.parse(event.newValue || "{}"), false); } catch { /* Keep last valid snapshot. */ }
+  });
+}
+
+function subscribe(listener: () => void) {
+  hydrate();
+  subscribers.add(listener);
+  return () => { subscribers.delete(listener); };
+}
+
+function snapshot() { return current; }
+function serverSnapshot() { return EMPTY; }
+function isReady() { return hydrated; }
+function isServerReady() { return false; }
+
+function markLessonComplete(trackId: string, lessonId: string, _xpReward: number) {
+  void _xpReward;
+  hydrate();
+  if (!lessons.some(lesson => lesson.track_id === trackId && lesson.lesson_id === lessonId)) return;
+  // Re-read current storage immediately before merging to reduce cross-tab overwrites.
+  let stored = current;
+  try { stored = normalizeProgress(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { /* Use in-memory state. */ }
+  const existing = current[trackId]?.completedLessons ?? [];
+  const saved = stored[trackId]?.completedLessons ?? [];
+  const completedLessons = [...new Set([...existing, ...saved, lessonId])];
+  const merged = { ...stored };
+  for (const [id, item] of Object.entries(current)) {
+    merged[id] = {
+      completedLessons: [...new Set([...(stored[id]?.completedLessons ?? []), ...item.completedLessons])],
+      xp: 0, lastAccessed: Math.max(stored[id]?.lastAccessed ?? 0, item.lastAccessed),
+      activityDays: [...new Set([...(stored[id]?.activityDays ?? []), ...(item.activityDays ?? [])])],
+    };
+  }
+  const day = new Date();
+  const localDay = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0")].join("-");
+  publish({ ...merged, [trackId]: { completedLessons, lastAccessed: Date.now(), activityDays: [...(merged[trackId]?.activityDays ?? []), localDay] } });
 }
 
 export function useProgress() {
-  const [progress, setProgress] = useState<ProgressData>({});
-  const [isHydrated, setIsHydrated] = useState(false);
-
-  // Progress is intentionally local-only: there are no accounts or profile APIs.
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        // Persisted progress is read after hydration to keep the server render deterministic.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setProgress(normalizeProgress(JSON.parse(stored)));
-      }
-    } catch {
-      // Storage can be disabled by browser privacy settings; keep progress in memory.
-    } finally {
-      setIsHydrated(true);
-    }
-  }, []);
-
-  // Broadcast channel for cross-tab sync
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY) return;
-      if (!event.newValue) {
-        setProgress({});
-        return;
-      }
-      try {
-        setProgress(normalizeProgress(JSON.parse(event.newValue)));
-      } catch {
-        // Ignore malformed data from another tab.
-      }
-    };
-    window.addEventListener('storage', onStorage);
-
-    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL_NAME);
-    if (channel) channel.onmessage = (event) => setProgress(normalizeProgress(event.data));
-
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      channel?.close();
-    };
-  }, []);
-
-  const updateProgress = useCallback((newData: ProgressData) => {
-    const normalizedData = normalizeProgress(newData);
-    setProgress(normalizedData);
-    persistProgress(normalizedData);
-    if (typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel(CHANNEL_NAME);
-      channel.postMessage(normalizedData);
-      channel.close();
-    }
-  }, []);
-
-  const markLessonComplete = useCallback((trackId: string, lessonId: string, xpReward: number) => {
-    setProgress((prev) => {
-      const trackProgress = normalizeProgress(prev)[trackId] || { completedLessons: [], xp: 0, lastAccessed: Date.now() };
-      
-      if (trackProgress.completedLessons.includes(lessonId)) {
-        return prev; // Already completed
-      }
-
-      const updated = {
-        ...prev,
-        [trackId]: {
-          ...trackProgress,
-          completedLessons: [...trackProgress.completedLessons, lessonId],
-          xp: trackProgress.xp + xpReward,
-          lastAccessed: Date.now(),
-        },
-      };
-
-      persistProgress(updated);
-      if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel(CHANNEL_NAME);
-        channel.postMessage(updated);
-        channel.close();
-      }
-
-      return updated;
-    });
-  }, []);
-
-  return { progress, isHydrated, updateProgress, markLessonComplete };
+  const progress = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+  const isHydrated = useSyncExternalStore(subscribe, isReady, isServerReady);
+  return { progress, isHydrated, updateProgress: publish, markLessonComplete };
 }

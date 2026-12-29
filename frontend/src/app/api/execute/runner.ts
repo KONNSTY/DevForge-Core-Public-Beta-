@@ -1,6 +1,9 @@
 import { Sandbox } from "@vercel/sandbox";
+import { createSqlProgram } from "./sql";
 
-export async function runExercise(snapshotId: string, code: string, csharp: boolean) {
+export async function runExercise(snapshotId: string, code: string, language: "python" | "csharp" | "sql") {
+  const csharp = language === "csharp";
+  const program = language === "sql" ? createSqlProgram(code) : code;
   const sandbox = await Sandbox.create({
     source: { type: "snapshot", snapshotId },
     persistent: false,
@@ -11,7 +14,7 @@ export async function runExercise(snapshotId: string, code: string, csharp: bool
   try {
     await sandbox.writeFiles([{
       path: csharp ? "/vercel/lab/Program.cs" : "/vercel/lab/main.py",
-      content: Buffer.from(code),
+      content: Buffer.from(program),
     }]);
     // Keep user input out of shell commands. Bound output inside the VM.
     const command = await sandbox.runCommand({

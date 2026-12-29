@@ -1,0 +1,83 @@
+name: Release checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build backend/backend.csproj --configuration Release --output /tmp/devforge-api
+      - run: BACKEND_DLL=/tmp/devforge-api/backend.dll python3 tests/api_smoke.py
+      - run: dotnet list backend/backend.csproj package --vulnerable --include-transitive
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: node --experimental-strip-types --test ../tests/challenges.test.mjs
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build ../backend/backend.csproj --configuration Release --output /tmp/devforge-api
+      - run: BACKEND_DLL=/tmp/devforge-api/backend.dll FRONTEND_DIR="$PWD" python3 ../tests/api_smoke.py
+      - run: npm audit --audit-level=high
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: frontend/test-results/
+
+  piston:
+    # Dedicated, disposable GitHub runner. Never execute untrusted code on production hosts.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start actual Piston and .NET gateway
+        run: |
+          docker compose up -d --build backend piston
+          docker compose run --rm piston-init
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5000/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - run: python3 tests/piston_live.py -v
+      - name: Verify failure when runner is stopped
+        run: |
+          docker compose stop piston
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, 'tests')
+          from piston_live import execute
+          status, body = execute('python', 'print(42)')
+          assert status == 503 and body['success'] is False, (status, body)
+          PY
+      - if: always()
+        run: docker compose logs --tail=60 backend piston; docker compose down -v

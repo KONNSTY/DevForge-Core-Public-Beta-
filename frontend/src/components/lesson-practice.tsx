@@ -17,8 +17,8 @@ export function LessonPractice({ lesson }: { lesson: Lesson }) {
         const value = JSON.parse(saved) as { answers?: Record<number, number>; exerciseDone?: boolean };
         // Browser-only progress is hydrated after the stable server render.
         // eslint-disable-next-line react-hooks/set-state-in-effect -- Read saved, local-only practice answers after hydration.
-        setAnswers(value.answers ?? {});
-        setExerciseDone(value.exerciseDone ?? false);
+        setAnswers(value.answers && typeof value.answers === "object" && !Array.isArray(value.answers) ? value.answers : {});
+        setExerciseDone(value.exerciseDone === true);
       }
     } catch {
       // Ignore corrupted local practice state; lesson access and content are unaffected.
@@ -27,7 +27,9 @@ export function LessonPractice({ lesson }: { lesson: Lesson }) {
   }, [storageKey]);
 
   useEffect(() => {
-    if (hydrated) localStorage.setItem(storageKey, JSON.stringify({ answers, exerciseDone }));
+    if (!hydrated) return;
+    try { localStorage.setItem(storageKey, JSON.stringify({ answers, exerciseDone })); }
+    catch { /* Practice remains usable when browser storage is unavailable. */ }
   }, [answers, exerciseDone, hydrated, storageKey]);
   if (!guide) return null;
 

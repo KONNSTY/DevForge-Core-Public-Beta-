@@ -32,3 +32,12 @@ backend/Library/
 # Logs
 *.log
 npm-debug.log*
+
+# Browser QA artifacts
+frontend/test-results/
+frontend/playwright-report/
+.dotnet/
+
+# Python QA artifacts
+__pycache__/
+*.pyc

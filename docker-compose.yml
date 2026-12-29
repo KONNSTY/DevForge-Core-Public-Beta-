@@ -1,14 +1,16 @@
-version: '3.8'
-
 services:
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "5000:8080"
+      - "127.0.0.1:5000:8080"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
+      - Piston__Url=http://piston:2000
+    networks:
+      - default
+      - devforge_runner
     restart: unless-stopped
 
   frontend:
@@ -20,14 +22,13 @@ services:
     environment:
       - NODE_ENV=development
       - HOSTNAME=0.0.0.0
-      - PISTON_URL=http://piston:2000
+      - BACKEND_URL=http://backend:8080
     depends_on:
       piston-init:
         condition: service_completed_successfully
     restart: unless-stopped
     networks:
       - default
-      - devforge_runner
 
   piston:
     image: ghcr.io/engineer-man/piston@sha256:2f66b7456189c4d713aa986d98eccd0b6ee16d26c7ec5f21b30e942756fd127a

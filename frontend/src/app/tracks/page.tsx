@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { getTracks, getLessonsForTrack, getLocalizedLessonContent, getFirstLesson } from "@/lib/curriculum";
+import { useState } from "react";
+import { getTracks, getLessonsForTrack, getLocalizedLessonContent, getFirstLesson, lessons } from "@/lib/curriculum";
 import { CheckCircle, Circle, Sparkles, ArrowRight, GraduationCap } from "lucide-react";
 import { useProgress } from "@/hooks/useProgress";
 import { useLanguage } from "@/components/language-context";
@@ -9,7 +10,12 @@ import { useLanguage } from "@/components/language-context";
 export default function TracksPage() {
   const tracks = getTracks();
   const firstLesson = getFirstLesson();
-  const { progress } = useProgress();
+  const { progress, isHydrated } = useProgress();
+  const [query, setQuery] = useState("");
+  const completed = lessons.filter(lesson => progress[lesson.track_id]?.completedLessons.includes(lesson.lesson_id));
+  const nextLesson = lessons.find(lesson => !progress[lesson.track_id]?.completedLessons.includes(lesson.lesson_id));
+  const resumeLesson = nextLesson ?? firstLesson;
+  const completion = lessons.length ? Math.round(completed.length / lessons.length * 100) : 0;
   const { locale, t } = useLanguage();
 
   return (
@@ -26,10 +32,10 @@ export default function TracksPage() {
           </p>
         </div>
         <Link
-          href={firstLesson ? `/tracks/${firstLesson.track_id}/lessons/${firstLesson.lesson_id}` : "/tracks"}
+          href={resumeLesson ? `/tracks/${resumeLesson.track_id}/lessons/${resumeLesson.lesson_id}` : "/tracks"}
           className="inline-flex items-center justify-center space-x-2 px-5 py-3 rounded-lg bg-primary text-primary-foreground font-semibold shadow hover:opacity-90 transition-all text-sm shrink-0"
         >
-          <span>{t("next_lesson")} 1</span>
+          <span>{completed.length === lessons.length ? "Review lessons" : completed.length ? "Continue learning" : "Start learning"}</span>
           <ArrowRight size={16} />
         </Link>
       </div>
@@ -45,9 +51,26 @@ export default function TracksPage() {
         <a href="https://reglerproductions.com/preise.html" target="_blank" rel="noreferrer" className="font-bold text-cyan-300 hover:underline shrink-0">Polymath-Angebot ansehen →</a>
       </div>
 
+      <section aria-label="Learning progress" className="rounded-2xl border bg-card p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-semibold">Your learning progress</h2>
+          <span className="text-sm text-muted-foreground">{isHydrated ? `${completed.length} / ${lessons.length} lessons` : "Loading progress…"}</span>
+        </div>
+        <progress value={completion} max={100} className="h-2 w-full accent-primary" aria-label="Percentage of lessons completed" />
+        {nextLesson && <p className="text-sm text-muted-foreground">Up next: {getLocalizedLessonContent(nextLesson, locale).title}</p>}
+      </section>
+      <div className="space-y-2">
+        <label htmlFor="lesson-search" className="text-sm font-medium">Find a lesson or learning path</label>
+        <input id="lesson-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search HTML, C#, APIs…" className="w-full rounded-lg border bg-background px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-primary" />
+      </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {tracks.map((track) => {
           const trackLessons = getLessonsForTrack(track.id);
+          const searchTerm = query.trim().toLocaleLowerCase();
+          const localizedTrack = track.localized_titles?.[locale];
+          const trackMatches = [track.title, track.concept, localizedTrack?.title, localizedTrack?.concept].some(value => value?.toLocaleLowerCase().includes(searchTerm));
+          const visibleLessons = trackMatches ? trackLessons : trackLessons.filter(lesson => getLocalizedLessonContent(lesson, locale).title.toLocaleLowerCase().includes(searchTerm));
+          if (!visibleLessons.length && searchTerm) return null;
           const completedCount = trackLessons.filter(l => 
             progress[track.id]?.completedLessons?.includes(l.lesson_id)
           ).length;
@@ -78,7 +101,7 @@ export default function TracksPage() {
                 </p>
 
                 <div className="space-y-2">
-                  {trackLessons.map((lesson, idx) => {
+                  {visibleLessons.map((lesson) => {
                     const isCompleted = progress[track.id]?.completedLessons?.includes(lesson.lesson_id);
                     const locLesson = getLocalizedLessonContent(lesson, locale);
 
@@ -95,7 +118,7 @@ export default function TracksPage() {
                             <Circle size={18} className="text-muted-foreground shrink-0 group-hover:text-primary transition-colors" />
                           )}
                           <span className="text-sm font-medium truncate group-hover:text-primary transition-colors">
-                            {idx + 1}. {locLesson.title}
+                            {trackLessons.indexOf(lesson) + 1}. {locLesson.title}
                           </span>
                         </div>
                         <span className="text-xs text-muted-foreground font-mono shrink-0 ml-2">
@@ -110,7 +133,7 @@ export default function TracksPage() {
               {trackLessons.length > 0 && (
                 <div className="pt-6 mt-6 border-t border-border/40 flex justify-end">
                   <Link
-                    href={`/tracks/${track.id}/lessons/${trackLessons[0].lesson_id}`}
+                    href={`/tracks/${track.id}/lessons/${(trackLessons.find(lesson => !progress[track.id]?.completedLessons.includes(lesson.lesson_id)) ?? trackLessons[0]).lesson_id}`}
                     className="inline-flex items-center space-x-1 text-xs font-semibold text-primary hover:underline"
                   >
                     <span>{locTrack.title}</span>

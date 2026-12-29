@@ -22,11 +22,14 @@ export function Sandbox({ htmlContent, cssContent, jsContent, executionId, onRes
 
   useLayoutEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      if (event.source !== iframeRef.current?.contentWindow) return;
+      if (event.source !== iframeRef.current?.contentWindow || event.origin !== 'null') return;
       if (event.data?.type === 'SANDBOX_READY') {
         setIsReady(true);
       } else if (event.data?.type === 'SANDBOX_RESULT') {
-        onResult?.(event.data.payload);
+        const result = event.data.payload;
+        if (typeof result?.success === 'boolean' && Array.isArray(result.logs)) {
+          onResult?.({ success: result.success, logs: result.logs.slice(0, 100), error: typeof result.error === 'string' ? result.error.slice(0, 8000) : undefined });
+        }
       }
     };
 
@@ -50,11 +53,15 @@ export function Sandbox({ htmlContent, cssContent, jsContent, executionId, onRes
     const logs = [];
     const originalConsoleLog = console.log;
     console.log = (...args) => {
-      logs.push(args);
+      if (logs.length < 100) logs.push(args.map(value => {
+        try { return (typeof value === "string" ? value : JSON.stringify(value) ?? String(value)).slice(0, 1000); }
+        catch { return "[Unserializable value]"; }
+      }));
       originalConsoleLog(...args);
     };
 
     window.addEventListener('message', (event) => {
+      if (event.source !== window.parent) return;
       if (event.data?.type === 'SANDBOX_PING') {
         window.parent.postMessage({ type: 'SANDBOX_READY' }, '*');
       } else if (event.data?.type === 'EXECUTE') {
@@ -102,6 +109,7 @@ export function Sandbox({ htmlContent, cssContent, jsContent, executionId, onRes
     <html>
       <head>
         <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
         <title>Sandbox</title>
         <style>
           body { margin: 0; padding: 16px; font-family: sans-serif; }

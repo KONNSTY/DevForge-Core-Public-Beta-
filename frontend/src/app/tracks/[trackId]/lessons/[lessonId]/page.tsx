@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { getLessonById, getAdjacentLessons, getLocalizedLessonContent } from "@/lib/curriculum";
+import { lessonChecks } from "@/lib/challenges";
 import { Playground } from "@/components/playground";
 import { LessonPractice } from "@/components/lesson-practice";
 import { useProgress } from "@/hooks/useProgress";
@@ -26,7 +27,7 @@ export default function LessonPage() {
 
   const [showJargon, setShowJargon] = useState(false);
 
-  if (!lesson) {
+  if (!lesson || lesson.track_id !== params.trackId) {
     return (
       <div className="flex flex-col items-center justify-center h-[50vh] text-center px-4">
         <h1 className="text-2xl font-bold mb-2">Lektion nicht gefunden</h1>
@@ -51,7 +52,6 @@ export default function LessonPage() {
   };
 
   const handleContinue = () => {
-    handleComplete();
     router.push(
       nextLesson
         ? `/tracks/${nextLesson.track_id}/lessons/${nextLesson.lesson_id}`
@@ -60,13 +60,17 @@ export default function LessonPage() {
   };
 
   // Derive initial language for playground
-  let defaultLang: "html" | "css" | "javascript" | "csharp" | "python" = "html";
+  let defaultLang: "html" | "css" | "javascript" | "csharp" | "python" | "sql" = "html";
   let initialHtml = "<!-- Write your code here -->";
   let initialJs = "// JavaScript runtime logic";
   let initialCsharp = 'Console.WriteLine("Hello World");';
+  let initialSql = "SELECT * FROM products;";
   let initialPython = 'print("Hello from Python")';
 
-  if (lesson.interactive_challenge.runtime === "roslyn_csharp") {
+  if (lesson.track_id === "datenbanken-sql" || lesson.interactive_challenge.runtime === "sqlite_in_memory") {
+    defaultLang = "sql";
+    initialSql = "SELECT * FROM products;";
+  } else if (lesson.interactive_challenge.runtime === "roslyn_csharp") {
     initialCsharp = lesson.interactive_challenge.starter_code;
     defaultLang = "csharp";
   } else if (lesson.interactive_challenge.runtime === "pyodide_python" || lesson.interactive_challenge.runtime === "python_server") {
@@ -81,6 +85,10 @@ export default function LessonPage() {
       defaultLang = "html";
     }
   }
+
+  const check = lessonChecks[lesson.lesson_id];
+  if (check?.language === "python") { defaultLang = "python"; initialPython = check.starter; }
+  if (check?.language === "sql") { defaultLang = "sql"; initialSql = check.starter; }
 
   return (
     <div className="flex min-h-full flex-col overflow-visible pb-24 xl:flex-row xl:pb-0">
@@ -143,7 +151,7 @@ export default function LessonPage() {
             </div>
           </div>
 
-          <LessonPractice lesson={lesson} />
+          <LessonPractice key={lesson.lesson_id} lesson={lesson} />
 
           {/* Senior Engineering Thought Log (ADR) */}
           {lesson.senior_thought_log && isRecruiterMode && (
@@ -248,7 +256,6 @@ export default function LessonPage() {
           {nextLesson ? (
             <Link
               href={`/tracks/${nextLesson.track_id}/lessons/${nextLesson.lesson_id}`}
-              onClick={handleComplete}
               className="w-full flex items-center justify-center space-x-2 py-3.5 px-4 rounded-xl bg-primary text-primary-foreground font-bold shadow-lg hover:opacity-95 transition-all text-sm group"
             >
               <span>{t("next_lesson")}: {nextLesson.title}</span>
@@ -274,7 +281,7 @@ export default function LessonPage() {
             <h2 className="text-base font-bold">{t("interactive_challenge")}</h2>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            {lesson.interactive_challenge.task_description}
+            {check?.description ?? lesson.interactive_challenge.task_description}
           </p>
           {lesson.interactive_challenge.hints.length > 0 && (
             <details className="rounded-lg border border-border/60 px-3 py-2 text-xs">
@@ -286,13 +293,16 @@ export default function LessonPage() {
           )}
         </div>
         <div className="flex-1 overflow-hidden p-3 sm:p-4">
-          <Playground 
+          <Playground key={lesson.lesson_id}
             defaultLanguage={defaultLang}
             initialHtml={initialHtml}
             initialJs={initialJs}
             initialCsharp={initialCsharp}
             initialPython={initialPython}
-            solutionCode={lesson.interactive_challenge.solution_code}
+            initialSql={initialSql}
+            solutionCode={check || defaultLang === "sql" ? undefined : lesson.interactive_challenge.solution_code}
+            expectedOutput={check?.expected}
+            onPassed={check ? handleComplete : undefined}
           />
         </div>
       </div>
