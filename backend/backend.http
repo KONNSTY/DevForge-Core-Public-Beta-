@@ -1,6 +1,28 @@
-@backend_HostAddress = http://localhost:5298
+@host = http://localhost:5298
 
-GET {{backend_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health
+GET {{host}}/health
 
-###
+### Python
+POST {{host}}/api/v1/execute/python
+Content-Type: application/json
+
+{"code":"print('Hello, DevForge!')"}
+
+### C#
+POST {{host}}/api/v1/execute/csharp
+Content-Type: application/json
+
+{"code":"System.Console.WriteLine(\"Hello, DevForge!\");"}
+
+### Reject empty code
+POST {{host}}/api/v1/execute/python
+Content-Type: application/json
+
+{"code":""}
+
+### Reject unsupported language
+POST {{host}}/api/v1/execute/sql
+Content-Type: application/json
+
+{"code":"SELECT 1;"}

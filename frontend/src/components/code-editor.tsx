@@ -8,7 +8,7 @@ import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { python } from "@codemirror/lang-python";
 
-export type Language = "javascript" | "html" | "css" | "csharp" | "python";
+export type Language = "javascript" | "html" | "css" | "csharp" | "python" | "sql";
 
 interface CodeEditorProps extends Omit<ReactCodeMirrorProps, "theme"> {
   language: Language;

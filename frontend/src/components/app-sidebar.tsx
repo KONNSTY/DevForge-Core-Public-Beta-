@@ -8,10 +8,10 @@ import { useProgress } from "@/hooks/useProgress";
 import { useLanguage } from "@/components/language-context";
 
 const portfolioLinks = [
-  { href: "/#overview", title: "Überblick", icon: Home },
-  { href: "/#approach", title: "Schwerpunkte", icon: Sparkles },
-  { href: "/#work", title: "Ausgewählte Arbeit", icon: BriefcaseBusiness },
-  { href: "/#contact", title: "Kontakt", icon: Code2 },
+  { href: "/portfolio#overview", title: "Überblick", icon: Home },
+  { href: "/portfolio#approach", title: "Schwerpunkte", icon: Sparkles },
+  { href: "/portfolio#work", title: "Ausgewählte Arbeit", icon: BriefcaseBusiness },
+  { href: "/portfolio#contact", title: "Kontakt", icon: Code2 },
 ];
 
 export function AppSidebar() {
@@ -37,7 +37,7 @@ export function AppSidebar() {
       <div className="border-b border-white/[0.08] p-5">
         <Link href="/" className="flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
           <span className="brand-mark" aria-hidden="true">K</span>
-          <span className="min-w-0"><span className="block truncate text-sm font-semibold tracking-tight text-white">Konstantin Regler</span><span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.13em] text-indigo-300">Portfolio &amp; Engineering</span></span>
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold tracking-tight text-white">DevForge Core</span><span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.13em] text-indigo-300">Learning &amp; Engineering</span></span>
         </Link>
       </div>
 
@@ -49,7 +49,12 @@ export function AppSidebar() {
       <div className="mx-4 border-t border-white/[0.08]" />
       <nav className="space-y-1 px-3 py-5" aria-label="Engineering-Lab">
         <p className="sidebar-label">Engineering Lab</p>
-        {navLink("/tracks", "Lernpfade", BookOpen, pathname === "/tracks")}
+        {navLink("/", "Home", Home, pathname === "/")}
+        {navLink("/tracks", "Learning paths", BookOpen, pathname === "/tracks")}
+        {navLink("/lab", "Practice lab", Code2, pathname === "/lab")}
+        {navLink("/dashboard", "Dashboard", Sparkles, pathname === "/dashboard")}
+        {navLink("/projects", "Projects", BriefcaseBusiness, pathname === "/projects")}
+        {navLink("/assessment", "Knowledge checks", GraduationCap, pathname === "/assessment")}
         {navLink("/courses", "Kursbibliothek", GraduationCap, pathname.startsWith("/courses"))}
       </nav>
 
